@@ -1,8 +1,12 @@
 # Copyright 2023 - TODAY, Marcel Savegnago <marcel.savegnago@escodoo.com.br>
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
+import logging
+
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
+
+_logger = logging.getLogger(__name__)
 
 
 class HelpdeskTicketTeam(models.Model):
@@ -100,27 +104,31 @@ class HelpdeskTicketTeam(models.Model):
         return new_user
 
     def _assign_sequential(self, user_ids, new_user):
+        _logger.info("Assigning ticket sequentially. User IDs: %s", user_ids)
+
         # Get the last assigned user index
-        previous_assigned_user_index = (
-            user_ids.index(
-                self.env["helpdesk.ticket"]
-                .search(
-                    [("team_id", "=", self.id)],
-                    order="create_date desc, id desc",
-                    limit=1,
-                )
-                .user_id.id
-            )
-            if self.env["helpdesk.ticket"]
-            .search(
-                [("team_id", "=", self.id)], order="create_date desc, id desc", limit=1
-            )
-            .user_id
-            else -1
+        last_ticket = self.env["helpdesk.ticket"].search(
+            [("team_id", "=", self.id)],
+            order="create_date desc, id desc",
+            limit=1,
         )
+
+        # Check for previously assigned tickets
+        if last_ticket:
+            previous_assigned_user_id = last_ticket.user_id.id
+            _logger.info("Previous assigned user ID: %s", previous_assigned_user_id)
+        else:
+            previous_assigned_user_id = None
+
+        # Check if the last assigned user is in the user list
+        if previous_assigned_user_id in user_ids:
+            previous_assigned_user_index = user_ids.index(previous_assigned_user_id)
+        else:
+            previous_assigned_user_index = -1
 
         # Calculate the index of the next user cyclically
         next_index = (previous_assigned_user_index + 1) % len(user_ids)
         new_user = new_user.browse(user_ids[next_index])
+        _logger.info("Next assigned user ID: %s", new_user.id)
 
         return new_user
